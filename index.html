@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
 :root{--blue:#1f6feb;--navy:#0b3a8f;--green:#10b981;--orange:#f59e0b;--purple:#8e3fd6;--red:#d92d20;--text:#1b2437;--muted:#6b7488;--line:#e6eaf2;--bg:#f3f6fb}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -83,6 +84,7 @@ tr.bad{background:#fff5f4}tr.dup{background:#fffaeb}.err{color:#b42318;font-size
 @media(max-width:1100px){.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}.school{display:none}.xg{grid-template-columns:1fr}}
 @media(max-width:860px){.sidebar{transform:translateX(-100%)}body.nav .sidebar{transform:none}.main{margin-left:0}.ta,.user span{display:none}.kids{font-size:64px;padding-left:14px}.bt h2{font-size:28px}.bt h3{font-size:17px}}
 @media(max-width:560px){.stats{grid-template-columns:1fr}.dw{flex-direction:column}.qm{grid-template-columns:repeat(2,1fr)}.title b{font-size:16px}}
+.pgn{display:flex;gap:10px;align-items:center;margin-top:12px}.pgn .btn{padding:6px 14px}
 </style>
 </head>
 <body>
@@ -108,41 +110,60 @@ function toast(m,bad){const t=$("toast");t.textContent=m;t.className="toast"+(ba
 const mem={};
 const load=k=>{try{const v=localStorage.getItem(k);if(v)return JSON.parse(v)}catch(e){}return mem[k]||null};
 const save=(k,v)=>{mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const DEMO=[["0012456789","Ahmad Fauzi","III A"],["0012456790","Siti Nurhaliza","III B"],["0012456791","Budi Santoso","IV A"],["0012456792","Dewi Anggraini","IV B"],["0012456793","Raka Pratama","V A"]]
- .map(([n,a,k],i)=>({nis:String(1001+i),nisn:n,nama:a,jk:["L","P","L","P","L"][i],tempat_lahir:"Jakarta",tgl_lahir:"2015-0"+(i+1)+"-10",kelas:k,alamat:"",ortu:""}));
-const getD=t=>load(t==="siswa"?"kp_siswa":"kp_guru")||(t==="siswa"?DEMO:[]);
-const setD=(t,v)=>save(t==="siswa"?"kp_siswa":"kp_guru",v);
+const meta=()=>Object.assign({sekolah:SCHOOL.toUpperCase(),wilayah:""},load("kp2_meta")||{});
 
-/* ===== Konfigurasi kolom ===== */
+/* ===== Format kolom mengikuti ekspor Dapodik (nama:lebar; grup|nama:lebar) ===== */
+const GR=g=>"Nama:28.2,Tahun Lahir:12.5,Jenjang Pendidikan:20.2,Pekerjaan:18,Penghasilan:24.7,NIK:25.3".split(",").map(x=>g+"|"+x).join(",");
+const mkc=s=>s.split(",").map(x=>{const i=x.lastIndexOf(":"),l=x.slice(0,i),p=l.split("|"),label=p.pop(),grp=p[0]||"";return{label,grp,full:grp?grp+" "+label:label,w:+x.slice(i+1)}});
 const CFG={
-siswa:{label:"Siswa",key:"nis",file:"template_data_siswa.xlsx",
- cols:[["nis","NIS",1,12],["nisn","NISN",1,14],["nama","Nama Lengkap",1,28],["jk","JK (L/P)",1,8],["tempat_lahir","Tempat Lahir",0,16],["tgl_lahir","Tanggal Lahir",1,14],["kelas","Kelas",1,9],["alamat","Alamat",0,30],["ortu","Nama Orang Tua/Wali",0,24]],
- alias:{nis:["nis","nomorinduksiswa"],nisn:["nisn"],nama:["nama","namalengkap","namasiswa"],jk:["jk","jeniskelamin","kelamin","lp"],tempat_lahir:["tempatlahir","tempat"],tgl_lahir:["tanggallahir","tgllahir","ttl"],kelas:["kelas","rombel"],alamat:["alamat"],ortu:["namaorangtuawali","namaorangtua","orangtua","wali","ortu"]},
- sample:["1001","0123456789","Ahmad Fauzi","L","Jakarta","2016-05-14","III A","Jl. Merdeka No. 10","Budi Fauzi"]},
-guru:{label:"Guru",key:"nuptk",file:"template_data_guru.xlsx",
- cols:[["nuptk","NUPTK",1,20],["nip","NIP",0,22],["nrg","NRG",0,16],["nama","Nama Lengkap",1,28],["jk","JK (L/P)",1,8],["tempat_lahir","Tempat Lahir",0,16],["tgl_lahir","Tanggal Lahir",1,14],["jabatan","Jabatan",1,18],["hp","No. HP",0,15]],
- alias:{nuptk:["nuptk"],nip:["nip"],nrg:["nrg"],nama:["nama","namalengkap","namaguru"],jk:["jk","jeniskelamin","kelamin"],tempat_lahir:["tempatlahir","tempat"],tgl_lahir:["tanggallahir","tgllahir","ttl"],jabatan:["jabatan","status"],hp:["nohp","hp","telepon","telp"]},
- sample:["1234567890123456","198501012010011001","123456789012","Siti Rahayu, S.Pd","P","Bandung","1985-01-01","Guru Kelas","081234567890"]}};
+siswa:{label:"Siswa",sheet:"Daftar Peserta Didik",title:"Daftar Peserta Didik",pre:"daftar_pd",h:2,fs:14,store:"kp2_siswa",
+ keys:["NIPD","NISN"],need:["Nama","NIPD","JK","NISN","Tanggal Lahir","Rombel Saat Ini"],show:["Nama","NIPD","JK","NISN","Tanggal Lahir","Rombel Saat Ini"],
+ len:{NISN:10,NIK:16,"No KK":16},
+ cols:mkc("Nama:32.5,NIPD:17.3,JK:5.2,NISN:11,Tempat Lahir:17.7,Tanggal Lahir:14.2,NIK:17.3,Agama:11,Alamat:45.7,RT:3.5,RW:4.5,Dusun:20,Kelurahan:18.2,Kecamatan:14.7,Kode Pos:10,Jenis Tinggal:18.2,Alat Transportasi:22.2,Telepon:13.3,HP:15.5,E-Mail:25.8,SKHUN:20.5,Penerima KPS:14.7,No. KPS:15.5,"
+  +GR("Data Ayah")+","+GR("Data Ibu")+","+GR("Data Wali")
+  +",Rombel Saat Ini:16,No Peserta Ujian Nasional:24,No Seri Ijazah:16,Penerima KIP:14,Nomor KIP:16,Nama di KIP:16,Nomor KKS:16,No Registrasi Akta Lahir:26,Bank:14,Nomor Rekening Bank:20,Rekening Atas Nama:20,Layak PIP (usulan dari sekolah):28,Alasan Layak PIP:20,Kebutuhan Khusus:18,Sekolah Asal:18,Anak ke-berapa:14,Lintang:11,Bujur:11,No KK:18,Berat Badan:11,Tinggi Badan:11,Lingkar Kepala:12,Jml. Saudara\nKandung:14,Jarak Rumah\nke Sekolah (KM):18")},
+guru:{label:"Guru",sheet:"Daftar guru",title:"Daftar Guru",pre:"daftar-guru",h:1,fs:16,store:"kp2_guru",
+ keys:["NUPTK"],need:["Nama","NUPTK","JK","Tanggal Lahir","Status Kepegawaian","Jenis PTK"],show:["Nama","NUPTK","JK","NIP","Tanggal Lahir","Status Kepegawaian","Jenis PTK"],
+ len:{NUPTK:16,NIP:18,NIK:16,"No KK":16},
+ cols:mkc("Nama:47.5,NUPTK:18.8,JK:4.8,Tempat Lahir:16.8,Tanggal Lahir:16.5,NIP:19.5,Status Kepegawaian:21,Jenis PTK:26.8,Agama:7.7,Alamat Jalan:26.5,RT:5.7,RW:5.7,Nama Dusun:13.5,Desa/Kelurahan:16.7,Kecamatan:21.5,Kode Pos:10,Telepon:20.7,HP:18.8,Email:23.7,Tugas Tambahan:19.7,SK CPNS:15.7,Tanggal CPNS:14.5,SK Pengangkatan:18.3,TMT Pengangkatan:20.2,Lembaga Pengangkatan:24.7,Pangkat Golongan:19.3,Sumber Gaji:22.3,Nama Ibu Kandung:20,Status Perkawinan:19.5,Nama Suami/Istri:18.3,NIP Suami/Istri:15.8,Pekerjaan Suami/Istri:23.8,TMT PNS:18.3,Sudah Lisensi Kepala Sekolah:30.2,Pernah Diklat Kepengawasan:30.2,Keahlian Braille:15.7,Keahlian Bahasa Isyarat:24.5,NPWP:23.7,Nama Wajib Pajak:23.7,Kewarganegaraan:18,Bank:18,Nomor Rekening Bank:20,Rekening Atas Nama:20,NIK:20,No KK:20,Karpeg:18,Karis/Karsu:18,Lintang:14,Bujur:14,NUKS:14")}};
+Object.values(CFG).forEach(c=>{c.ix={};c.byN={};c.cols.forEach((k,i)=>{c.ix[k.full]=i;c.byN[norm(k.full)]=i})});
+const AL={nis:"NIPD",nomorinduk:"NIPD",kelas:"Rombel Saat Ini",rombel:"Rombel Saat Ini",jeniskelamin:"JK",namalengkap:"Nama",tgllahir:"Tanggal Lahir"};
+const TXT=new Set(["NISN","NIK","NUPTK","NIP","No KK","NPWP","NIP Suami/Istri"]);
+const DT=/^(Tanggal|TMT)/;
+
+const DEMO=()=>[["Ahmad Fauzi","0012456789","3","A"],["Siti Nurhaliza","0012456790","3","B"],["Budi Santoso","0012456791","4","A"],["Dewi Anggraini","0012456792","4","B"],["Raka Pratama","0012456793","5","A"]]
+ .map((a,i)=>{const c=CFG.siswa,r=Array(c.cols.length).fill(null);
+  [["Nama",a[0]],["NIPD",a[1]],["JK",i%2?"P":"L"],["NISN",a[1]],["Tempat Lahir","Jakarta"],["Tanggal Lahir","2016-0"+(i+1)+"-10"],["Rombel Saat Ini","KELAS "+a[2]+a[3]]].forEach(([f,v])=>r[c.ix[f]]=v);return r});
+const getD=t=>load(CFG[t].store)||(t==="siswa"?DEMO():[]);
 
 /* ===== Normalisasi & validasi ===== */
+const fixS=s=>s.replace(/â€“/g,"–").replace(/â€”/g,"—");
 function fmtDate(v){
  if(v==null||v==="")return "";
  if(v instanceof Date&&!isNaN(v)){const z=new Date(v.getTime()-v.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)}
  if(typeof v==="number"){const d=XLSX.SSF.parse_date_code(v);return d?`${d.y}-${String(d.m).padStart(2,"0")}-${String(d.d).padStart(2,"0")}`:String(v)}
  const s=String(v).trim();let m;
- if(m=s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/))return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
+ if(m=s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/))return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
  if(m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/))return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
  return s}
-const tglID=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||"");return m?`${m[3]}/${m[2]}/${m[1]}`:(s||"")};
-const normJK=v=>{const s=norm(v);return["l","lk","lakilaki","pria"].includes(s)?"L":["p","pr","perempuan","wanita"].includes(s)?"P":String(v||"").trim()};
-const validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(new Date(s))&&new Date(s)<=new Date();
-function validate(r,t){
+const normJK=v=>{const s=norm(v);return["l","lk","lakilaki","pria"].includes(s)?"L":["p","pr","perempuan","wanita"].includes(s)?"P":String(v).trim()};
+const validDate=(s,fut)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(new Date(s))&&(!fut||new Date(s)<=new Date());
+function nc(col,v){
+ if(v==null||v==="")return null;
+ if(DT.test(col.label))return fmtDate(v)||null;
+ if(v instanceof Date)return fmtDate(v);
+ if(typeof v==="string"){v=fixS(v.trim());if(v==="")return null}
+ if(col.label==="JK")return normJK(v);
+ if(typeof v==="number"&&TXT.has(col.label)&&Math.abs(v)<1e15)return String(v);
+ if(col.label==="NIPD"&&/^[1-9]\d{0,14}$/.test(String(v)))return Number(v);
+ return v}
+function validate(t,v){
  const c=CFG[t],e=[];
- c.cols.forEach(([k,l,req])=>{if(req&&!String(r[k]??"").trim())e.push(l+" wajib diisi")});
- if(t==="siswa"){if(r.nisn&&!/^\d{10}$/.test(r.nisn))e.push("NISN harus 10 digit angka");if(r.nis&&!/^[A-Za-z0-9.\-\/]{1,20}$/.test(r.nis))e.push("NIS tidak valid")}
- else{if(r.nuptk&&!/^\d{16}$/.test(r.nuptk))e.push("NUPTK harus 16 digit angka");if(r.nip&&!/^\d{18}$/.test(r.nip))e.push("NIP harus 18 digit angka");if(r.nrg&&!/^\d{12}$/.test(r.nrg))e.push("NRG harus 12 digit angka");if(r.hp&&!/^(\+62|62|0)8\d{7,12}$/.test(String(r.hp).replace(/[\s-]/g,"")))e.push("No. HP tidak valid")}
- if(r.jk&&!["L","P"].includes(r.jk))e.push("JK harus L atau P");
- if(r.tgl_lahir&&!validDate(r.tgl_lahir))e.push("Tanggal lahir tidak valid");
+ c.need.forEach(f=>{const x=v[c.ix[f]];if(x==null||x==="")e.push(f+" wajib diisi")});
+ c.cols.forEach((k,i)=>{const x=v[i];if(x==null)return;const L=c.len[k.label];
+  if(L){if(typeof x==="number")e.push(k.full+" terbaca sebagai angka, ubah format kolom menjadi Teks");else if(!new RegExp("^\\d{"+L+"}$").test(String(x).trim()))e.push(k.full+" harus "+L+" digit angka")}
+  if(DT.test(k.label)&&!validDate(x,k.full==="Tanggal Lahir"))e.push(k.full+" tidak valid (YYYY-MM-DD)")});
+ const jk=v[c.ix.JK];if(jk&&!["L","P"].includes(jk))e.push("JK harus L atau P");
  return e}
 
 /* ===== Menu ===== */
@@ -167,12 +188,12 @@ function buildMenu(p){
 
 /* ===== Halaman: Dashboard ===== */
 function pDashboard(){
- const tb=getD("siswa").slice(0,5).map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.nisn||r.nis)}</td><td>${esc(r.nama)}</td><td>${esc(r.kelas)}</td><td style="text-align:center"><span class="bdg">Aktif</span></td><td style="text-align:center"><span class="act"><span class="ab"><i class="fa-solid fa-eye"></i></span><span class="ao"><i class="fa-regular fa-pen-to-square"></i></span></span></td></tr>`).join("");
+ const tb=getD("siswa").slice(-5).reverse().map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r[CFG.siswa.ix.NIPD])}</td><td>${esc(r[0])}</td><td>${esc(r[CFG.siswa.ix["Rombel Saat Ini"]])}</td><td style="text-align:center"><span class="bdg">Aktif</span></td><td style="text-align:center"><span class="act"><span class="ab"><i class="fa-solid fa-eye"></i></span><span class="ao"><i class="fa-regular fa-pen-to-square"></i></span></span></td></tr>`).join("");
  $("view").innerHTML=`
  <section class="banner"><div class="kids">🧒👧</div><div class="bt"><h3>Selamat Datang di Aplikasi</h3><h2>Kartu Pelajar SD</h2><p>Kelola data siswa, kartu pelajar, dan identitas pendidik mudah, cepat dan aman.</p></div>
   <div class="school"><div class="tree t1"></div><div class="flag"></div><div class="bld"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="tree t2"></div><div class="hill"></div></div></section>
  <section class="stats">
-  <div class="stat s1"><i class="fa-solid fa-users"></i><div><small>Total Siswa</small><h4>428 Siswa</h4><div class="tr">↑ 2,1%</div></div><a href="#/siswa">Lihat Detail →</a></div>
+  <div class="stat s1"><i class="fa-solid fa-users"></i><div><small>Total Siswa</small><h4>${(load(CFG.siswa.store)||{length:428}).length} Siswa</h4><div class="tr">↑ 2,1%</div></div><a href="#/siswa">Lihat Detail →</a></div>
   <div class="stat s2"><i class="fa-regular fa-id-card"></i><div><small>Kartu Pelajar Terbit</small><h4>420 Kartu</h4><div class="tr">↑ 98,0%</div></div><a href="#/penerbitan">Lihat Detail →</a></div>
   <div class="stat s3"><i class="fa-regular fa-clock"></i><div><small>Dalam Proses</small><h4>8 Kartu</h4><div class="tr dn">↓ 0,5%</div></div><a href="#/penerbitan">Lihat Detail →</a></div>
   <div class="stat s4"><i class="fa-regular fa-circle-check"></i><div><small>Aktif</small><h4>418 Kartu</h4><div class="tr">↑ 98,1%</div></div><a href="#/penerbitan">Lihat Detail →</a></div></section>
@@ -192,57 +213,96 @@ function pDashboard(){
  new Chart($("dc"),{type:"doughnut",data:{labels:["Aktif","Tidak Aktif","Expired"],datasets:[{data:[416,6,6],backgroundColor:["#2f80ff","#ff8a1f","#c5cbe0"],borderWidth:0}]},options:{cutout:"74%",plugins:{legend:{display:false}}}});
 }
 
+/* ===== Unduh & pembuat file Excel (format Dapodik) ===== */
+const dl=(blob,name)=>{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+async function buildXlsx(t,rows,tpl){
+ const c=CFG[t],m=meta(),wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(c.sheet),two=c.h===2,r0=5+c.h,p=n=>String(n).padStart(2,"0");
+ const B={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}};
+ const d=new Date(),day=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`,tm=`${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+ const put=(a,v,f)=>{const x=ws.getCell(a);x.value=v;if(f)x.font=f};
+ put("A1",c.title,{bold:true,size:c.fs});put("A2",m.sekolah,{bold:true,size:14});if(m.wilayah)put("A3",m.wilayah);
+ put("A4",`Tanggal Unduh: ${day} ${tm}`);put("C4","Pengunduh: admin (Administrator)");
+ ws.getColumn(1).width=two?6:5.5;c.cols.forEach((k,i)=>ws.getColumn(i+2).width=k.w);
+ ws.getCell("A5").value="No";
+ if(two){ws.mergeCells("A5:A6");
+  c.cols.forEach((k,i)=>{const col=i+2;
+   if(k.grp){if(c.cols[i-1]&&c.cols[i-1].grp===k.grp){ws.getCell(6,col).value=k.label;return}
+    ws.mergeCells(5,col,5,col+5);ws.getCell(5,col).value=k.grp;ws.getCell(6,col).value=k.label}
+   else{ws.mergeCells(5,col,6,col);ws.getCell(5,col).value=k.label}})}
+ else c.cols.forEach((k,i)=>ws.getCell(5,i+2).value=k.label);
+ for(let r=5;r<r0;r++)for(let j=1;j<=c.cols.length+1;j++){const x=ws.getCell(r,j);x.font={bold:true,size:two?12:11};x.alignment={horizontal:"center",vertical:two?"middle":"bottom",wrapText:two};x.border=B}
+ ws.getCell("A5").font={bold:true,size:11};
+ [[1,c.h===2?19:21],[2,19],[3,16],[5,16],[6,16]].forEach(([r,h])=>{if(r<6||two)ws.getRow(r).height=h});
+ rows.forEach((v,ri)=>{const r=ws.getRow(r0+ri);r.getCell(1).value=ri+1;v.forEach((x,i)=>{if(x!=null&&x!=="")r.getCell(i+2).value=x})});
+ const buf=await wb.xlsx.writeBuffer();
+ const stamp=`${day}_${p(d.getHours())}_${p(d.getMinutes())}_${p(d.getSeconds())}`;
+ return{blob:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),
+  name:tpl?`template_${t}_dapodik.xlsx`:`${c.pre}-${m.sekolah.replace(/[^A-Za-z0-9]+/g,"_")}-${stamp}.xlsx`}}
+
 /* ===== Halaman: Data Siswa / Guru ===== */
 function pData(t){
- const c=CFG[t],d=getD(t);
- $("view").innerHTML=`<div class="card pg"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><h3><i class="fa-solid fa-${t==="siswa"?"user-graduate":"chalkboard-user"}"></i>Data ${c.label} <span style="color:var(--muted);font-weight:500;font-size:14px">(${d.length})</span></h3>
- <div style="display:flex;gap:8px"><a class="btn o" href="#/impor/${t}"><i class="fa-solid fa-file-import"></i>Impor</a><a class="btn" href="#/ekspor/${t}"><i class="fa-solid fa-file-export"></i>Ekspor</a></div></div>
- <div class="tw"><table><thead><tr><th>No</th>${c.cols.map(x=>`<th>${x[1]}</th>`).join("")}</tr></thead><tbody>${d.length?d.map((r,i)=>`<tr><td>${i+1}</td>${c.cols.map(x=>`<td>${esc(x[0]==="tgl_lahir"?tglID(r[x[0]]):r[x[0]])}</td>`).join("")}</tr>`).join(""):`<tr><td colspan="${c.cols.length+1}" class="empty">Belum ada data. Silakan impor file.</td></tr>`}</tbody></table></div></div>`;
+ const c=CFG[t],d=getD(t),sx=c.show.map(f=>c.ix[f]),PS=25;let q="",pg=0;
+ $("view").innerHTML=`<div class="card pg"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px"><h3><i class="fa-solid fa-${t==="siswa"?"user-graduate":"chalkboard-user"}"></i>Data ${c.label} <span id="dn" style="color:var(--muted);font-weight:500;font-size:14px"></span></h3>
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="sel" id="q" placeholder="Cari data..."><a class="btn o" href="#/impor/${t}"><i class="fa-solid fa-file-import"></i>Impor</a><a class="btn" href="#/ekspor/${t}"><i class="fa-solid fa-file-export"></i>Ekspor</a></div></div>
+ <div class="tw"><table><thead><tr><th>No</th>${sx.map(i=>`<th>${esc(c.cols[i].full)}</th>`).join("")}</tr></thead><tbody id="tb"></tbody></table></div>
+ <div class="pgn"><button class="btn o" id="pv">‹</button><span id="pi"></span><button class="btn o" id="nx">›</button><small style="color:var(--muted);margin-left:auto">Semua ${c.cols.length+1} kolom tersedia saat ekspor.</small></div></div>`;
+ const draw=()=>{const f=d.filter(r=>!q||sx.some(i=>String(r[i]??"").toLowerCase().includes(q))),mp=Math.max(0,Math.ceil(f.length/PS)-1);pg=Math.min(pg,mp);
+  $("dn").textContent=`(${f.length}${f.length!==d.length?" dari "+d.length:""})`;
+  $("tb").innerHTML=f.slice(pg*PS,pg*PS+PS).map((r,i)=>`<tr><td>${pg*PS+i+1}</td>${sx.map(j=>`<td>${esc(r[j])}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${sx.length+1}" class="empty">Belum ada data. Silakan impor file.</td></tr>`;
+  $("pi").textContent=`Hal. ${pg+1} / ${mp+1}`;$("pv").disabled=pg<=0;$("nx").disabled=pg>=mp};
+ $("q").oninput=e=>{q=e.target.value.toLowerCase();pg=0;draw()};$("pv").onclick=()=>{pg--;draw()};$("nx").onclick=()=>{pg++;draw()};draw();
 }
 
 /* ===== Halaman: Impor ===== */
 function pImpor(t){
- let mode=t,rows=[],fname="";
+ let mode=t,rows=[],fname="",mt=null;
  $("view").innerHTML=`<div class="tabs"><button class="tab" data-t="siswa"><i class="fa-solid fa-user-graduate"></i> Data Siswa</button><button class="tab" data-t="guru"><i class="fa-solid fa-chalkboard-user"></i> Data Guru</button></div>
  <div class="card pg"><h3><i class="fa-solid fa-cloud-arrow-up"></i>Impor Data <span id="tl" style="color:var(--muted);font-weight:500"></span></h3>
-  <p style="margin-bottom:12px">1) Unduh template &nbsp;→&nbsp; 2) isi data &nbsp;→&nbsp; 3) unggah file &nbsp;→&nbsp; 4) periksa pratinjau lalu impor. <button class="btn o" id="tpl" style="margin-left:8px"><i class="fa-solid fa-download"></i>Unduh Template</button></p>
-  <div class="drop" id="drop"><i class="fa-solid fa-file-excel"></i><div><b>Klik atau seret file ke sini</b></div><small>.xlsx, .xls, .csv — maksimal 5 MB</small></div><input type="file" id="file" accept=".xlsx,.xls,.csv" class="hide"><div class="cols" id="cols"></div></div>
+  <p style="margin-bottom:12px">Gunakan file ekspor Dapodik (<b id="nm"></b>) atau template di samping. <button class="btn o" id="tpl" style="margin-left:8px"><i class="fa-solid fa-download"></i>Unduh Template</button></p>
+  <div class="drop" id="drop"><i class="fa-solid fa-file-excel"></i><div><b>Klik atau seret file ke sini</b></div><small>.xlsx, .xls, .csv — maksimal 10 MB</small></div><input type="file" id="file" accept=".xlsx,.xls,.csv" class="hide"><div class="cols" id="cols"></div></div>
  <div class="card pg hide" id="prev"><h3><i class="fa-solid fa-table"></i>Pratinjau <span id="fn" style="color:var(--muted);font-weight:500;font-size:13px"></span></h3><div class="sum" id="sum"></div>
-  <div class="opts"><label><input type="checkbox" id="upd"> Timpa data yang sudah ada (NIS/NUPTK sama)</label><label><input type="checkbox" id="bad"> Tampilkan baris bermasalah saja</label></div>
-  <div class="tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+  <div class="opts"><label><input type="checkbox" id="upd"> Timpa data yang sudah ada (kunci sama)</label><label><input type="checkbox" id="bad"> Tampilkan baris bermasalah saja</label></div>
+  <div class="tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div><small id="lim" style="color:var(--muted)"></small>
   <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="imp"><i class="fa-solid fa-circle-check"></i>Impor Data Valid</button><button class="btn o" id="errx"><i class="fa-solid fa-triangle-exclamation"></i>Unduh Daftar Kesalahan</button><button class="btn r" id="cancel"><i class="fa-solid fa-xmark"></i>Batal</button></div></div>`;
- const setMode=m=>{mode=m;rows=[];$("prev").classList.add("hide");$("file").value="";
+ const setMode=m=>{mode=m;rows=[];$("prev").classList.add("hide");$("file").value="";const c=CFG[m];
   document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.dataset.t===m));
-  const c=CFG[m];$("tl").textContent="— Data "+c.label;
-  $("cols").innerHTML="<b>Kolom:</b> "+c.cols.map(x=>`<code>${x[1]}${x[2]?" *":""}</code>`).join("")+"<br>* wajib. Tanggal lahir: YYYY-MM-DD atau DD/MM/YYYY."};
- const render=()=>{const c=CFG[mode],b=rows.filter(r=>r.e.length).length,dp=rows.filter(r=>!r.e.length&&r.dup).length;
+  $("tl").textContent="— Data "+c.label;$("nm").textContent=c.title;
+  $("cols").innerHTML=`<b>${c.cols.length+1} kolom</b> mengikuti format Dapodik. <b>Kolom wajib:</b> `+c.need.map(x=>`<code>${x}</code>`).join("")+`<br>Kunci data: <code>${c.keys.join("</code> <code>")}</code>. Tanggal: YYYY-MM-DD atau DD/MM/YYYY. NISN, NIK, NUPTK, NIP, No KK harus berformat Teks.`};
+ const render=()=>{const c=CFG[mode],sx=c.show.map(f=>c.ix[f]),b=rows.filter(r=>r.e.length).length,dp=rows.filter(r=>!r.e.length&&r.dup).length;
   $("sum").innerHTML=`<span class="pill p1">Total: ${rows.length}</span><span class="pill p2">Valid: ${rows.length-b}</span><span class="pill p3">Salah: ${b}</span><span class="pill p4">Sudah ada: ${dp}</span>`;
-  $("th").innerHTML=`<tr><th>Baris</th><th>Status</th>${c.cols.map(x=>`<th>${x[1]}</th>`).join("")}</tr>`;
-  $("tb").innerHTML=rows.filter(r=>!$("bad").checked||r.e.length).map(r=>`<tr class="${r.e.length?"bad":r.dup?"dup":""}"><td>${r.n}</td><td>${r.e.length?`<div class="err">${r.e.map(esc).join("; ")}</div>`:r.dup?`<b style="color:#93370d">Sudah ada</b>`:`<span class="ok">✔ Valid</span>`}</td>${c.cols.map(x=>`<td>${esc(r.o[x[0]])}</td>`).join("")}</tr>`).join("");
+  $("th").innerHTML=`<tr><th>Baris</th><th>Status</th>${sx.map(i=>`<th>${esc(c.cols[i].full)}</th>`).join("")}</tr>`;
+  const f=rows.filter(r=>!$("bad").checked||r.e.length);
+  $("tb").innerHTML=f.slice(0,200).map(r=>`<tr class="${r.e.length?"bad":r.dup?"dup":""}"><td>${r.n}</td><td>${r.e.length?`<div class="err">${r.e.slice(0,4).map(esc).join("; ")}${r.e.length>4?` (+${r.e.length-4} lagi)`:""}</div>`:r.dup?`<b style="color:#93370d">Sudah ada</b>`:`<span class="ok">✔ Valid</span>`}</td>${sx.map(i=>`<td>${esc(r.v[i])}</td>`).join("")}</tr>`).join("");
+  $("lim").textContent=f.length>200?`Menampilkan 200 dari ${f.length} baris. Semua baris tetap diproses saat impor.`:"";
   $("imp").disabled=rows.length===b;$("errx").disabled=!b};
- const parse=raw=>{const c=CFG[mode],hi=raw.findIndex(r=>r.some(x=>String(x).trim()));if(hi<0)return toast("File kosong",1);
-  const map={};raw[hi].forEach((h,i)=>{const n=norm(h);for(const k in c.alias)if(c.alias[k].includes(n)&&!(k in map))map[k]=i});
-  const miss=c.cols.filter(([k,l,q])=>q&&!(k in map)).map(x=>x[1]);if(miss.length)return toast("Kolom wajib tidak ditemukan: "+miss.join(", "),1);
-  const ex=new Set(getD(mode).map(x=>x[c.key])),seen=new Set();rows=[];
-  raw.slice(hi+1).forEach((r,i)=>{if(!r.some(x=>String(x).trim()))return;const o={};
-   c.cols.forEach(([k])=>{const v=k in map?r[map[k]]:"";o[k]=k==="tgl_lahir"?fmtDate(v):k==="jk"?normJK(v):String(v??"").trim()});
-   const e=validate(o,mode),id=o[c.key];if(id){if(seen.has(id))e.push(c.cols[0][1]+" dobel di dalam file");seen.add(id)}
-   rows.push({n:hi+i+2,o,e,dup:!!id&&ex.has(id)})});
+ const parse=raw=>{const c=CFG[mode],hi=raw.findIndex(r=>norm(r[0])==="no"&&norm(r[1])==="nama");
+  if(hi<0)return toast("Judul kolom (No, Nama, …) tidak ditemukan. Gunakan file ekspor Dapodik atau template.",1);
+  const sub=raw[hi+1]||[],two=sub.some(x=>norm(x)==="tahunlahir"),hd=[];let cur="";
+  raw[hi].forEach((h,j)=>{const H=String(h).trim();if(H)cur=H;const s=two?String(sub[j]??"").trim():"";hd[j]=norm(s?cur+" "+s:H)});
+  const cm={};hd.forEach((h,j)=>{const i=c.byN[h]??c.ix[AL[h]];if(i!=null&&!(i in cm))cm[i]=j});
+  const miss=c.need.filter(f=>!(c.ix[f] in cm));if(miss.length)return toast("Kolom wajib tidak ditemukan: "+miss.join(", "),1);
+  mt=null;const s2=String(raw[1]?.[0]??"").trim();if(hi>=3&&s2)mt={sekolah:s2,wilayah:String(raw[2]?.[0]??"").trim()};
+  const kx=c.keys.map(k=>c.ix[k]),ex=load(c.store)||[],exs=kx.map(i=>new Set(ex.map(r=>String(r[i]))));
+  const seen=kx.map(()=>new Set());rows=[];
+  raw.slice(hi+(two?2:1)).forEach((r,k)=>{if(!r.slice(1).some(x=>String(x).trim()))return;
+   const v=c.cols.map((col,i)=>i in cm?nc(col,r[cm[i]]):null),e=validate(mode,v);
+   kx.forEach((i,q)=>{const x=v[i];if(x==null)return;if(seen[q].has(String(x)))e.push(c.keys[q]+" dobel di dalam file");seen[q].add(String(x))});
+   rows.push({n:hi+(two?2:1)+k+1,v,e,dup:v[kx[0]]!=null&&exs[0].has(String(v[kx[0]]))})});
   if(!rows.length)return toast("Tidak ada data pada file",1);$("fn").textContent="— "+fname;$("prev").classList.remove("hide");render()};
- const read=f=>{if(!f)return;if(f.size>5242880)return toast("Ukuran file melebihi 5 MB",1);fname=f.name;const rd=new FileReader();
+ const read=f=>{if(!f)return;if(f.size>10485760)return toast("Ukuran file melebihi 10 MB",1);fname=f.name;const rd=new FileReader();
   rd.onload=e=>{try{const wb=XLSX.read(e.target.result,{type:"array",cellDates:true});parse(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true}))}catch(x){toast("File tidak dapat dibaca",1)}};rd.readAsArrayBuffer(f)};
  document.querySelectorAll(".tab").forEach(x=>x.onclick=()=>setMode(x.dataset.t));
- $("tpl").onclick=()=>{const c=CFG[mode],ws=XLSX.utils.aoa_to_sheet([c.cols.map(x=>x[1]),c.sample]);ws["!cols"]=c.cols.map(x=>({wch:x[3]+4}));
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Data "+c.label);XLSX.writeFile(wb,c.file)};
+ $("tpl").onclick=async()=>{const r=await buildXlsx(mode,[],1);dl(r.blob,r.name)};
  $("drop").onclick=()=>$("file").click();$("file").onchange=e=>read(e.target.files[0]);
  ["dragover","dragenter"].forEach(v=>$("drop").addEventListener(v,e=>{e.preventDefault();$("drop").classList.add("over")}));
  ["dragleave","drop"].forEach(v=>$("drop").addEventListener(v,e=>{e.preventDefault();$("drop").classList.remove("over")}));
  $("drop").addEventListener("drop",e=>read(e.dataTransfer.files[0]));$("bad").onchange=render;
  $("cancel").onclick=()=>{rows=[];$("prev").classList.add("hide");$("file").value=""};
- $("imp").onclick=()=>{const c=CFG[mode],d=getD(mode).slice();let a=0,u=0,s=0;
-  rows.filter(r=>!r.e.length).forEach(r=>{const i=d.findIndex(x=>x[c.key]===r.o[c.key]);if(i>=0){if($("upd").checked){d[i]=r.o;u++}else s++}else{d.push(r.o);a++}});
-  setD(mode,d);toast(`Berhasil: ${a} ditambah, ${u} diperbarui, ${s} dilewati (sudah ada)`);rows=[];$("prev").classList.add("hide");$("file").value=""};
- $("errx").onclick=()=>{const c=CFG[mode],b=rows.filter(r=>r.e.length).map(r=>({Baris:r.n,...Object.fromEntries(c.cols.map(x=>[x[1],r.o[x[0]]])),Kesalahan:r.e.join("; ")}));
+ $("imp").onclick=()=>{const c=CFG[mode],d=(load(c.store)||[]).slice(),k=c.ix[c.keys[0]];let a=0,u=0,s=0;
+  rows.filter(r=>!r.e.length).forEach(r=>{const i=d.findIndex(x=>String(x[k])===String(r.v[k]));if(i>=0){if($("upd").checked){d[i]=r.v;u++}else s++}else{d.push(r.v);a++}});
+  save(c.store,d);if(mt)save("kp2_meta",mt);toast(`Berhasil: ${a} ditambah, ${u} diperbarui, ${s} dilewati (sudah ada)`);
+  rows=[];$("prev").classList.add("hide");$("file").value=""};
+ $("errx").onclick=()=>{const c=CFG[mode],b=rows.filter(r=>r.e.length).map(r=>({Baris:r.n,...Object.fromEntries(c.show.map(f=>[f,r.v[c.ix[f]]])),Kesalahan:r.e.join("; ")}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(b),"Kesalahan");XLSX.writeFile(wb,"kesalahan_impor_"+mode+".xlsx")};
  setMode(mode);
 }
@@ -250,30 +310,23 @@ function pImpor(t){
 /* ===== Halaman: Ekspor ===== */
 function pEkspor(t){
  $("view").innerHTML=`<div class="card pg"><h3><i class="fa-solid fa-file-export"></i>Ekspor Data</h3>
- <div class="fg"><div><label>Jenis Data</label><select class="sel" id="xt"><option value="siswa">Data Siswa</option><option value="guru">Data Guru</option></select></div>
- <div id="kw"><label>Kelas</label><select class="sel" id="xk"></select></div><div><label>Jumlah Data</label><div id="xn" style="font-size:22px;font-weight:700;margin-top:4px"></div></div></div>
- <div class="xg"><div class="xc"><i class="fa-solid fa-file-excel" style="color:#16a34a"></i><b>Excel (.xlsx)</b><p>Lengkap dengan kop sekolah, judul, dan nomor urut.</p><button class="btn g" id="bx"><i class="fa-solid fa-download"></i>Unduh Excel</button></div>
- <div class="xc"><i class="fa-solid fa-file-csv" style="color:#1f6feb"></i><b>CSV (.csv)</b><p>Format teks umum, mudah dibuka di aplikasi lain.</p><button class="btn" id="bc"><i class="fa-solid fa-download"></i>Unduh CSV</button></div>
- <div class="xc"><i class="fa-solid fa-file-pdf" style="color:#d92d20"></i><b>PDF / Cetak</b><p>Buka tampilan cetak, lalu pilih “Simpan sebagai PDF”.</p><button class="btn r" id="bp"><i class="fa-solid fa-print"></i>Cetak / PDF</button></div></div></div>`;
- const cur=()=>{const tp=$("xt").value,c=CFG[tp];let d=getD(tp);if(tp==="siswa"&&$("xk").value)d=d.filter(r=>r.kelas===$("xk").value);return{tp,c,d}};
+ <div class="fg"><div><label>Jenis Data</label><select class="sel" id="xt"><option value="siswa">Data Siswa (Daftar Peserta Didik)</option><option value="guru">Data Guru (Daftar Guru)</option></select></div>
+ <div id="kw"><label>Rombel</label><select class="sel" id="xk"></select></div><div><label>Jumlah Data</label><div id="xn" style="font-size:22px;font-weight:700;margin-top:4px"></div></div></div>
+ <div class="xg"><div class="xc"><i class="fa-solid fa-file-excel" style="color:#16a34a"></i><b>Excel (.xlsx) — format Dapodik</b><p>Susunan kolom, judul, dan header sama persis dengan ekspor Dapodik.</p><button class="btn g" id="bx"><i class="fa-solid fa-download"></i>Unduh Excel</button></div>
+ <div class="xc"><i class="fa-solid fa-file-csv" style="color:#1f6feb"></i><b>CSV (.csv)</b><p>Semua kolom dalam satu baris judul, mudah dibuka di aplikasi lain.</p><button class="btn" id="bc"><i class="fa-solid fa-download"></i>Unduh CSV</button></div>
+ <div class="xc"><i class="fa-solid fa-file-pdf" style="color:#d92d20"></i><b>PDF / Cetak</b><p>Daftar ringkas siap cetak. Pilih “Simpan sebagai PDF” di dialog cetak.</p><button class="btn r" id="bp"><i class="fa-solid fa-print"></i>Cetak / PDF</button></div></div></div>`;
+ const cur=()=>{const tp=$("xt").value,c=CFG[tp];let d=getD(tp);if(tp==="siswa"&&$("xk").value)d=d.filter(r=>r[c.ix["Rombel Saat Ini"]]===$("xk").value);return{tp,c,d}};
  const refresh=()=>{const tp=$("xt").value;$("kw").style.display=tp==="siswa"?"":"none";
-  if(tp==="siswa"){const ks=[...new Set(getD("siswa").map(r=>r.kelas))].sort();$("xk").innerHTML=`<option value="">Semua Kelas</option>`+ks.map(k=>`<option>${esc(k)}</option>`).join("")}
+  if(tp==="siswa"){const x=CFG.siswa.ix["Rombel Saat Ini"],ks=[...new Set(getD("siswa").map(r=>r[x]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"id",{numeric:true}));$("xk").innerHTML=`<option value="">Semua Rombel</option>`+ks.map(k=>`<option>${esc(k)}</option>`).join("")}
   $("xn").textContent=cur().d.length+" "+CFG[tp].label.toLowerCase()};
  $("xt").value=t;refresh();$("xt").onchange=refresh;$("xk").onchange=refresh;
- const head=(tp)=>{const{c,d}=cur();const kl=tp==="siswa"&&$("xk").value?" Kelas "+$("xk").value:"";
-  return{title:`DAFTAR DATA ${c.label.toUpperCase()}${kl.toUpperCase()}`,sub:`Tahun Ajaran ${TA}`,tgl:new Date().toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})}};
- const cell=(r,x)=>x[0]==="tgl_lahir"?tglID(r[x[0]]):r[x[0]]??"";
  const need=d=>{if(!d.length){toast("Tidak ada data untuk diekspor",1);return false}return true};
- $("bx").onclick=()=>{const{tp,c,d}=cur();if(!need(d))return;const h=head(tp),n=c.cols.length;
-  const aoa=[[SCHOOL],[h.title],[h.sub],["Dicetak: "+h.tgl],[],["No",...c.cols.map(x=>x[1])],...d.map((r,i)=>[i+1,...c.cols.map(x=>cell(r,x))])];
-  const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[{wch:5},...c.cols.map(x=>({wch:x[3]}))];
-  ws["!merges"]=[0,1,2,3].map(r=>({s:{r,c:0},e:{r,c:n}}));
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Data "+c.label);XLSX.writeFile(wb,`data_${tp}_${new Date().toISOString().slice(0,10)}.xlsx`);toast("File Excel berhasil dibuat")};
+ $("bx").onclick=async()=>{const{tp,d}=cur();if(!need(d))return;const r=await buildXlsx(tp,d);dl(r.blob,r.name);toast("File Excel berhasil dibuat")};
  $("bc").onclick=()=>{const{tp,c,d}=cur();if(!need(d))return;
-  const ws=XLSX.utils.aoa_to_sheet([["No",...c.cols.map(x=>x[1])],...d.map((r,i)=>[i+1,...c.cols.map(x=>cell(r,x))])]);
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+XLSX.utils.sheet_to_csv(ws)],{type:"text/csv;charset=utf-8"}));a.download=`data_${tp}_${new Date().toISOString().slice(0,10)}.csv`;a.click();toast("File CSV berhasil dibuat")};
- $("bp").onclick=()=>{const{tp,c,d}=cur();if(!need(d))return;const h=head(tp),w=window.open("","_blank");if(!w)return toast("Izinkan pop-up untuk mencetak",1);
-  w.document.write(`<html><head><title>${esc(h.title)}</title><style>body{font-family:Arial,sans-serif;font-size:11px;margin:24px}h2,h3,p{text-align:center;margin:2px}hr{border:1.5px solid #000;margin:8px 0 14px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #444;padding:4px 6px}th{background:#e9eef8}@page{size:A4 landscape;margin:12mm}</style></head><body><h2>${esc(SCHOOL.toUpperCase())}</h2><p>Aplikasi Kartu Pelajar SD</p><hr><h3>${esc(h.title)}</h3><p>${h.sub}</p><br><table><thead><tr><th>No</th>${c.cols.map(x=>`<th>${x[1]}</th>`).join("")}</tr></thead><tbody>${d.map((r,i)=>`<tr><td>${i+1}</td>${c.cols.map(x=>`<td>${esc(cell(r,x))}</td>`).join("")}</tr>`).join("")}</tbody></table><p style="text-align:right;margin-top:16px">Dicetak: ${h.tgl}</p><script>onload=()=>print()<\/script></body></html>`);w.document.close()};
+  const ws=XLSX.utils.aoa_to_sheet([["No",...c.cols.map(x=>x.full)],...d.map((r,i)=>[i+1,...r.map(x=>x??"")])]);
+  dl(new Blob(["\ufeff"+XLSX.utils.sheet_to_csv(ws)],{type:"text/csv;charset=utf-8"}),`${c.pre}_${new Date().toISOString().slice(0,10)}.csv`);toast("File CSV berhasil dibuat")};
+ $("bp").onclick=()=>{const{c,d}=cur();if(!need(d))return;const sx=c.show.map(f=>c.ix[f]),m=meta(),w=window.open("","_blank");if(!w)return toast("Izinkan pop-up untuk mencetak",1);
+  w.document.write(`<html><head><title>${esc(c.title)}</title><style>body{font-family:Arial,sans-serif;font-size:11px;margin:24px}h2,h3,p{text-align:center;margin:2px}hr{border:1.5px solid #000;margin:8px 0 14px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #444;padding:4px 6px}th{background:#e9eef8}thead{display:table-header-group}@page{size:A4 landscape;margin:12mm}</style></head><body><h2>${esc(m.sekolah)}</h2><p>${esc(m.wilayah)}</p><hr><h3>${esc(c.title.toUpperCase())}</h3><p>Tahun Ajaran ${TA}</p><br><table><thead><tr><th>No</th>${sx.map(i=>`<th>${esc(c.cols[i].full)}</th>`).join("")}</tr></thead><tbody>${d.map((r,i)=>`<tr><td>${i+1}</td>${sx.map(j=>`<td>${esc(r[j])}</td>`).join("")}</tr>`).join("")}</tbody></table><p style="text-align:right;margin-top:16px">Dicetak: ${new Date().toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})}</p><script>onload=()=>print()<\/script></body></html>`);w.document.close()};
 }
 
 /* ===== Halaman lain ===== */
