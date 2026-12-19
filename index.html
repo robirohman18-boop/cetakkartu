@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aplikasi Kartu Pelajar SD</title>
+<title>SDN Cibuntu 01</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -104,14 +104,14 @@ tr.bad{background:#fff5f4}tr.dup{background:#fffaeb}.err{color:#b42318;font-size
 </style>
 </head>
 <body>
-<aside class="sidebar"><div class="brand"><div class="logo">🦅</div><b>Kartu Pelajar SD</b><small>Digital &amp; Terintegrasi</small></div><ul class="menu" id="menu"></ul><a class="logout" href="#/dashboard"><i class="fa-solid fa-right-from-bracket"></i>Logout</a></aside>
+<aside class="sidebar"><div class="brand"><div class="logo">🦅</div><b>SDN Cibuntu 01</b><small>Digital &amp; Terintegrasi</small></div><ul class="menu" id="menu"></ul><a class="logout" href="#/dashboard"><i class="fa-solid fa-right-from-bracket"></i>Logout</a></aside>
 <div class="main">
  <header class="topbar"><button class="burger" id="burger" aria-label="Menu"><i class="fa-solid fa-bars"></i></button>
-  <div class="title"><b>Aplikasi Kartu Pelajar SD</b><span>SD Negeri 001 Maju Jaya</span></div><div class="sp"></div>
-  <div class="ta"><i class="cal fa-regular fa-calendar-days"></i><div><small>Tahun Ajaran</small><b>2025/2026</b></div><i class="fa-solid fa-chevron-down" style="font-size:11px"></i></div>
-  <div class="user"><div class="avatar">👨‍💼</div><div><b>admin</b><span>Administrator</span></div><i class="fa-solid fa-chevron-down" style="font-size:11px"></i></div></header>
+  <div class="title"><b>SDN Cibuntu 01</b><span>SD Negeri Cibuntu 01</span></div><div class="sp"></div>
+  <div class="ta"><i class="cal fa-regular fa-calendar-days"></i><div><small>Tahun Ajaran</small><select id="taSel" aria-label="Tahun Ajaran" style="border:0;background:transparent;font:700 15px inherit;font-family:inherit;color:var(--text);cursor:pointer;padding:0"></select></div></div>
+  <div class="user"><div class="avatar">👨‍💼</div><div><b>Robby Mandala</b><span>Administrator</span></div><i class="fa-solid fa-chevron-down" style="font-size:11px"></i></div></header>
  <main class="content" id="view"></main>
- <footer class="foot"><span>© 2025 Aplikasi Kartu Pelajar SD. &nbsp;Dirancang untuk Pendidikan Indonesia.</span><span>Versi 1.1.0 &nbsp;|&nbsp; <a href="#/bantuan">Bantuan</a> &nbsp;|&nbsp; <a href="#/bantuan">Kontak Kami</a></span></footer>
+ <footer class="foot"><span>© 2025 SDN Cibuntu 01. &nbsp;Dirancang untuk Pendidikan Indonesia.</span><span>Versi 1.1.0 &nbsp;|&nbsp; <a href="#/bantuan">Bantuan</a> &nbsp;|&nbsp; <a href="#/bantuan">Kontak Kami</a></span></footer>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -119,7 +119,7 @@ tr.bad{background:#fff5f4}tr.dup{background:#fffaeb}.err{color:#b42318;font-size
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
-const SCHOOL="SD Negeri 001 Maju Jaya",TA="2025/2026";
+const SCHOOL="SD Negeri Cibuntu 01";let TA="2025/2026";
 function toast(m,bad){const t=$("toast");t.textContent=m;t.className="toast"+(bad?" e":"");t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3800)}
 
 /* ===== Penyimpanan ===== */
@@ -127,6 +127,7 @@ const mem={};
 const load=k=>{try{const v=localStorage.getItem(k);if(v)return JSON.parse(v)}catch(e){}return mem[k]||null};
 const save=(k,v)=>{mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const meta=()=>Object.assign({sekolah:SCHOOL.toUpperCase(),wilayah:""},load("kp2_meta")||{});
+TA=load("kp2_ta")||TA;
 
 /* ===== Format kolom mengikuti ekspor Dapodik (nama:lebar; grup|nama:lebar) ===== */
 const GR=g=>"Nama:28.2,Tahun Lahir:12.5,Jenjang Pendidikan:20.2,Pekerjaan:18,Penghasilan:24.7,NIK:25.3".split(",").map(x=>g+"|"+x).join(",");
@@ -206,14 +207,14 @@ function buildMenu(p){
 function pDashboard(){
  const tb=getD("siswa").slice(-5).reverse().map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r[CFG.siswa.ix.NIPD])}</td><td>${esc(r[0])}</td><td>${esc(r[CFG.siswa.ix["Rombel Saat Ini"]])}</td><td style="text-align:center"><span class="bdg">Aktif</span></td><td style="text-align:center"><span class="act"><span class="ab"><i class="fa-solid fa-eye"></i></span><span class="ao"><i class="fa-regular fa-pen-to-square"></i></span></span></td></tr>`).join("");
  $("view").innerHTML=`
- <section class="banner"><div class="kids">🧒👧</div><div class="bt"><h3>Selamat Datang di Aplikasi</h3><h2>Kartu Pelajar SD</h2><p>Kelola data siswa, kartu pelajar, dan identitas pendidik mudah, cepat dan aman.</p></div>
+ <section class="banner"><div class="kids">🧒👧</div><div class="bt"><h3>Selamat Datang di Aplikasi</h3><h2>SDN Cibuntu 01</h2><p>Kelola data siswa, kartu pelajar, dan identitas pendidik mudah, cepat dan aman.</p></div>
   <div class="school"><div class="tree t1"></div><div class="flag"></div><div class="bld"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="tree t2"></div><div class="hill"></div></div></section>
  <section class="stats">
   <div class="stat s1"><i class="fa-solid fa-users"></i><div><small>Total Siswa</small><h4>${(load(CFG.siswa.store)||{length:428}).length} Siswa</h4><div class="tr">↑ 2,1%</div></div><a href="#/siswa">Lihat Detail →</a></div>
   <div class="stat s2"><i class="fa-regular fa-id-card"></i><div><small>Kartu Pelajar Terbit</small><h4>420 Kartu</h4><div class="tr">↑ 98,0%</div></div><a href="#/penerbitan">Lihat Detail →</a></div>
   <div class="stat s3"><i class="fa-regular fa-clock"></i><div><small>Dalam Proses</small><h4>8 Kartu</h4><div class="tr dn">↓ 0,5%</div></div><a href="#/penerbitan">Lihat Detail →</a></div>
   <div class="stat s4"><i class="fa-regular fa-circle-check"></i><div><small>Aktif</small><h4>418 Kartu</h4><div class="tr">↑ 98,1%</div></div><a href="#/penerbitan">Lihat Detail →</a></div></section>
- <section class="row"><div class="card"><div class="ch"><h5><i class="fa-solid fa-chart-column"></i>Grafik Penerbitan Kartu</h5><select class="sel"><option>Tahun Ajaran 2025/2026</option></select></div><div class="cb"><canvas id="lc"></canvas></div></div>
+ <section class="row"><div class="card"><div class="ch"><h5><i class="fa-solid fa-chart-column"></i>Grafik Penerbitan Kartu</h5><select class="sel"><option>Tahun Ajaran ${TA}</option></select></div><div class="cb"><canvas id="lc"></canvas></div></div>
   <div class="card"><div class="ch"><h5><i class="fa-solid fa-chart-pie"></i>Status Kartu</h5></div><div class="dw"><div class="dn2"><canvas id="dc"></canvas><div class="dc"><b>97,1%</b><span>Aktif</span></div></div>
    <ul class="lg"><li><i style="background:#2f80ff"></i><div>Aktif<br>(416 Siswa)</div></li><li><i style="background:#ff8a1f"></i><div>Tidak Aktif<br>(6 Siswa)</div></li><li><i style="background:#c5cbe0"></i><div>Expired<br>(6 Siswa)</div></li></ul></div></div></section>
  <section class="row"><div class="card"><div class="ch"><h5><i class="fa-solid fa-users"></i>Data Siswa Terbaru</h5><a class="link" href="#/siswa">Lihat Semua →</a></div>
@@ -441,6 +442,9 @@ function route(){
  document.body.classList.remove("nav");buildMenu(p);window.scrollTo(0,0);
  const ok=t=>t==="guru"?"guru":"siswa";
  if(p==="dashboard")pDashboard();else if(p==="siswa"||p==="guru")pData(p);else if(p==="impor")pImpor(ok(sub));else if(p==="ekspor")pEkspor(ok(sub));else if(KR[p])pCetak(KR[p]);else pLain(p)}
+(function(){const s=$("taSel"),L=[];for(let y=2020;y<=2035;y++)L.push(y+"/"+(y+1));if(!L.includes(TA))L.push(TA);
+ s.innerHTML=L.map(v=>`<option${v===TA?" selected":""}>${v}</option>`).join("");
+ s.onchange=()=>{TA=s.value;save("kp2_ta",TA);const k=load("kp2_kartu");if(k&&/^Tahun Ajaran \d{4}\/\d{4}$/.test(k.berlaku||"")){k.berlaku="Tahun Ajaran "+TA;save("kp2_kartu",k)}route();toast("Tahun ajaran diubah ke "+TA)}})();
 $("burger").onclick=()=>document.body.classList.toggle("nav");
 addEventListener("hashchange",route);route();
 </script>
